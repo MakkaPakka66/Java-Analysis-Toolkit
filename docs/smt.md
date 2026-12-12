@@ -141,7 +141,7 @@ var readBack = arrays.select(nextArr, idx); // 与 val 相等；initArr 仍保�
 | `prover.pop()` | 弹出最近一次 `push` 创建的约束层及其中的全部约束 |
 | `prover.isUnsat()` | 检查当前栈中约束是否**不可**全部满足 |
 | `prover.getModel()` | 在 `isUnsat()` 返回 `false` 后，获取满足当前约束的模型 `Model` |
-| `model.evaluate(formula)` | 在模型中求值某个 |
+| `model.evaluate(formula)` | 在模型中求值某个公式 |
 
 若求解过程发生内部错误或被中断，`isUnsat()` 会抛出 `SolverException` 或 `InterruptedException`。
 

@@ -98,7 +98,7 @@ def prepare(item, dest, javac, java='java'):
                  source_hashes={p.relative_to(source).as_posix():hashlib.sha256(p.read_bytes()).hexdigest() for p in sources})
     if case['profile'].startswith('b'):
         request['domain']=judge_symbolic.domain(case['profile'])
-        request['bounds']={'precise_unroll':4, 'nested_loops':True, 'recursion':True}
+        request['bounds']={'loop_unroll':64, 'call_depth':4, 'nested_loops':True, 'recursion':True}
         signature=dest/'parameters.txt'
         execution=run([java,'-cp',str(classes),'benchmark.internal.CourseReplay',str(classes),
                        case['entry'],'--describe',str(signature)],dest,dest/'signature.log',10)

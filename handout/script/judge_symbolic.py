@@ -36,16 +36,14 @@ def score(actual, expected, case, **kwargs):
 
 
 def domain(task):
-    return {"int_min": -10000 if task == "b1" else -3,
-            "int_max": 10000 if task == "b1" else 3,
-            "array_max_length": 3, "element_min": -3, "element_max": 3}
+    return {"int_min": -10000,
+            "int_max": 10000,
+            "array_max_length": 20, "element_min": -10000, "element_max": 10000}
 
 
 def validate_parameters(task, types):
     if task not in {'b1','b2'} or any(t not in {'int','int[]'} for t in types): raise ValueError('ERROR')
-    if task == "b2":
-        if types.count("int[]") > 1 or types.count("int") > 1: raise ValueError('ERROR')
-    elif "int[]" in types: raise ValueError('ERROR')
+    if task == "b1" and "int[]" in types: raise ValueError('ERROR')
 
 
 def parse_input(text, types, task):
@@ -71,7 +69,7 @@ def parse_input(text, types, task):
             if any(not re.fullmatch(integer, x.strip()) for x in pieces):
                 raise ValueError("array must contain decimal integers")
             value = [int(x) for x in pieces]
-            if len(value) > 3 or any(x < -3 or x > 3 for x in value):
+            if len(value) > limits["array_max_length"] or any(x < limits["element_min"] or x > limits["element_max"] for x in value):
                 raise ValueError("array outside input domain")
         else:
             value = int(token)
