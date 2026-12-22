@@ -1,95 +1,186 @@
-# 《软件分析技术》实验手册
+# Java Analysis Toolkit
 
-本实验目的是实现一个 Java 程序分析工具。其中 Lab-1 主要聚焦于课程的前半部分数据流分析与指针分析。Lab-2 主要聚焦于课程的后半部分符号执行。具体任务内容和文档如下：
+一个基于 **Tai-e + JavaSMT + Z3** 的 Java 程序分析工具集。除了课程要求的符号分析、指针分析和联合分析外，还提供面向普通 Java 源码的 **路径见证生成器**：无需插入任何标记，指定静态入口方法和目标源码行，即可尝试生成触发该行的入口参数。
 
-| 作业 | 任务 | 截止时间 | 分数 |
+项目报告见 [REPORT.md](REPORT.md)，其中包含算法设计、验证结果、复杂度和适用边界。
+
+## 核心能力
+
+| 能力 | 输入 | 输出 | 典型用途 |
 | --- | --- | --- | --- |
-| [A1](docs/a1.md) | 过程内符号分析 | 10.25 | 10 |
-| [A2](docs/a2.md) | 过程间符号分析 | 11.1 | 10 |
-| [A3](docs/a3.md) | 过程内指针分析 | **(upd) 11.15** | 10 |
-| [A4](docs/a4.md) | 上下文敏感指针分析 | 11.15 | 10 |
-| [A5](docs/a5.md) | 符号分析与指针分析的组合 | 11.22 | 20(+5) |
-| [B1](docs/b1.md) | 符号执行 | **(upd) 12.6** | 40 |
-| [B2](docs/b2.md) | 数组符号执行 | (Optional) 12.20 | 5 |
+| 通用路径见证生成 | 未标注 Java 文件、静态方法名、目标行号 | 触发目标行的具体参数，或 `unreachable` | 测试输入生成、分支覆盖、路径探索 |
+| 符号分析 | Tai-e IR / 课程符号查询 | `+`、`-`、`0`、`+0`、`-0`、`+-0` | 变量范围理解、符号性质检查 |
+| Andersen 指针分析 | Tai-e IR / 课程指向查询 | 可能指向的抽象对象集合 | 别名分析、字段与数组数据流理解 |
+| 联合分析 | 整数与引用 IR | 符号和指向结果 | 字段分析、数组首元素分析、精确虚调用分派 |
+| 数组符号执行 | `int` 与一维 `int[]` 方法 | 可正常返回的数组/整数见证 | 含边界条件的测试生成 |
 
-总分 110 分，最终分数将和 100 取 min。
+## 快速开始：分析未标注 Java 程序
 
-如果你计划使用 Tai-e 作为 Java 程序的静态程序分析框架，可以先阅读南京大学《软件分析》课程实验作业中关于 [Tai-e 框架配置](https://tai-e.pascal-lab.net/intro/setup.html) 的内容，然后阅读后续章节。如果你计划使用其他工具，可以直接跳转到 “构建与测试” 章节。
+### 环境要求
 
-## 获取与更新
+推荐 Docker；也可以直接使用本机 **JDK 17+、Python 3.8+ 和 Make**。Z3 的 Java 依赖与原生库由 Gradle 管理。
 
-你可以选择直接 clone 课程仓库，并创建自己的实现分支。
+### 1. 构建
 
 ```bash
-git clone https://github.com/Flying2019/sa-lab-handout sa-labs
-cd sa-labs
-git switch -c solution
+cd handout
+./run_build.sh
 ```
 
-后续 Git 操作在 `sa-labs/` 仓库根目录执行。课程后续作业和修订会提交到课程仓库的 `main` 分支。在 `solution` 分支上更新：
+### 2. 生成整数方法的路径见证
+
+示例 [examples/Algorithms.java](examples/Algorithms.java) 中的 `absoluteDifference(int a, int b)` 没有使用任何课程标记。让第 9 行 `return b - a` 成为目标：
 
 ```bash
-git pull --no-rebase origin main
+cd handout
+sh ./analyze.sh ../examples/Algorithms.java absoluteDifference 9
 ```
 
-你也可以选择 fork 课程仓库进行后续开发，或者直接下载模板，并手动更新作业和修订。
+本次 Docker 验证输出：
 
-## 实现位置
-
-如果你采用 Tai-e 框架，需要在下发文件的 `handout/Tai-e/src/main/java/pku/` 目录中实现分析算法。该目录下已经创建了模板文件，你可以在模板基础上进行修改。
-
-| 文件 | 用途 |
-| --- | --- |
-| CourseAnalysis.java | Lab1 的默认分析入口 |
-| CourseResult.java | Lab1 打印结果 |
-| TrivialSolver.java | 遍历 IR、识别标记并生成基础结果 |
-| SymbolicExecution.java | Lab2 分析入口 |
-| SmtExample.java | Java-SMT 模板展示 |
-
-## 构建与测试
-
-本机运行需要 JDK 17+、Python 3.8+ 和 Make。在 `handout/` 目录运行 `make build` 或 `./run_build.sh` 将构建整个项目。运行 `make a1` 将测试 A1 实验的公开数据。
-
-用于手动分析的程序放在 `handout/Tai-e/src/test/pku/`。在 `handout/Tai-e/` 目录执行以下命令，Gradle 自动编译该目录及分析器，并导出 `hello.java` 的 IR：
-
-```bash
-./gradlew run --args="-cp src/test/pku -m hello -a ir-dumper"
+```text
+line 9: 0 1
 ```
 
-可以在 `output/tir/hello.tir` 看到输出。
+两个整数依次对应 `a`、`b`。当输出不是 `unreachable` 时，给出的输入满足目标路径约束；若存在正常返回见证，工具优先选择正常返回的输入。
 
-本项目使用 JavaSMT 调用 Z3，Z3 依赖由 Gradle 自动管理。在 `handout/` 下运行 `make smt-check` 可验证 JavaSMT 和 Z3 的加载与求解。Java 示例见 [SMT 指南](docs/smt.md)，其余命令见 [Makefile](handout/Makefile)。
+### 3. 生成数组方法的路径见证
 
-Docker 测试在仓库根目录运行，本机只需 Python 和 Docker：
+`firstPositive(int[] values)` 的目标为第 15 行 `return i + 1`：
 
 ```bash
-python3 grader/grade_submission.py --submission handout --cases handout/tests --profile a1 --output results/a1
+cd handout
+sh ./analyze.sh ../examples/Algorithms.java firstPositive 15 b2
 ```
 
-脚本将项目和评测工具复制到临时目录，使用根目录的 `Dockerfile` 构建环境。Dockerfile 仅用于评测使用，提交前请确保代码经过 Docker 测试，以避免和助教机器环境不同导致的问题。
+输出形如：
 
-## 提交与运行接口
+```text
+line 15: [<元素1>, <元素2>, ...]
+```
 
-你需要提交包含根目录 `Dockerfile` 和 `handout/` 的压缩文件。`handout/` 中必须保留 `run_build.sh` 和 `run_test.sh`。评测工具 grader/ 不要放入压缩文件。**建议非必要不更改 Dockerfile 配置**。
+B2 模式会继续执行到入口方法正常返回，因此不会把“到达目标后发生负长度分配或越界访问”的路径误报为有效测试输入。
 
-在 `handout/` 目录运行以下命令，生成仓库根目录的 `submission.tar.gz`：
+### `analyze.sh` 接口
+
+```text
+sh ./analyze.sh <Input.java> <static-method> <target-line> [b1|b2]
+```
+
+- `Input.java`：包含公开顶层类的单个 Java 源文件；文件名与类名一致，支持同文件嵌套类。
+- `static-method`：入口静态方法名。当前建议使用不重载的方法名。
+- `target-line`：待覆盖的源码行，必须能在 Tai-e IR 中找到对应语句。
+- `b1`：默认值，入口参数为 `int`；到达目标即可记录见证，并优先选择正常返回见证。
+- `b2`：入口参数为 `int` 或一维 `int[]`，见证必须经过目标并正常返回。
+
+可通过 `JAVA` 和 `JAVAC` 环境变量指定本机 Java 工具路径。
+
+## 使用 Docker
+
+在仓库根目录构建镜像：
 
 ```bash
+docker build -t java-analysis-tool .
+```
+
+构建分析器并保留 Gradle 缓存：
+
+```bash
+docker run --rm \
+  -v "$PWD:/workspace" \
+  -v java-analysis-gradle:/opt/gradle-cache \
+  -w /workspace/handout \
+  java-analysis-tool ./run_build.sh
+```
+
+运行示例：
+
+```bash
+docker run --rm \
+  -v "$PWD:/workspace" \
+  -w /workspace/handout \
+  java-analysis-tool sh ./analyze.sh ../examples/Algorithms.java absoluteDifference 9
+```
+
+Windows Git Bash 若遇到挂载路径被自动改写，可在 `docker run` 前添加 `MSYS_NO_PATHCONV=1`。
+
+## 通用分析范围
+
+当前通用入口特别适合算法方法与分支覆盖测试：
+
+- 整数常量、变量、取负、加、减、乘及大小/等值比较；
+- `if`、`switch`、循环和静态方法调用；
+- 一维 `int[]` 的创建、长度、读写、别名、参数和返回值；
+- 入口整数范围 `[-10000, 10000]`，入口数组长度 `[0, 20]`，元素范围 `[-10000, 10000]`；
+- 单路径回边最多展开 128 次，除入口外最多展开四层调用。
+
+它是一个**有界符号执行工具**，不是完整 JDK 语义引擎。反射、并发、原生方法、通用对象数组和完整异常语义不在当前范围内；超出循环/调用界限时，`unreachable` 表示“未在界限内找到见证”。详细限制见 [项目报告](REPORT.md#9-正确性边界与局限性)。
+
+## 课程分析器
+
+仓库保留 A1—A5 与 B1—B2 的课程兼容入口和公开测试：
+
+| 任务 | 实现 | 说明 |
+| --- | --- | --- |
+| A1/A2 | `SignAnalysis` | 过程内/过程间符号分析、三次调用点上下文、条件压缩 |
+| A3/A4 | `PointerAnalysis` | 流非敏感 Andersen、字段敏感、数组粉碎、CHA、两次调用点克隆 |
+| A5 | `CombinedAnalysis` | 符号/指向联合分析、数组首元素槽、指向集驱动分派 |
+| B1/B2 | `SymbolicExecution` | Z3 路径约束、符号堆、模型提取，也支持上述通用行号模式 |
+
+运行全部公开回归：
+
+```bash
+cd handout
+make a1 a2 a3 a4 a5 b1 b2
+```
+
+本轮 Docker 验证结果：**105/105 个公开用例通过，原始分 210/210**。详细边界回归与通用示例结果见 [项目报告](REPORT.md#8-验证方案与结果)。
+
+课程任务原始说明位于 [docs/](docs/)，评测接口见 [grader-README.md](grader-README.md)。
+
+## 仓库结构
+
+```text
+.
+├── examples/                    # 无课程标记的可运行示例
+├── handout/
+│   ├── analyze.sh               # 通用路径见证 CLI
+│   ├── run_build.sh             # 完整构建入口
+│   ├── run_test.sh              # 课程单用例兼容入口
+│   ├── tests/                   # A1—B2 公开回归
+│   └── Tai-e/src/main/java/pku/ # 分析器实现
+├── docs/                        # 课程要求与实现说明
+├── grader/                      # 课程公开判分工具
+├── Dockerfile                   # 可复现运行环境
+├── REPORT.md                    # 人类可读项目报告
+└── README.md                    # 项目主页
+```
+
+## 提交包
+
+生成课程兼容提交包，同时包含项目报告：
+
+```bash
+cd handout
 make package
 ```
 
-评测时会先运行一次 `./run_build.sh`。构建成功后针对每个测试用例分别运行 `./run_test.sh <input.java> <output>`。下发的模板项目中，默认构建脚本执行 `make build`。
+输出为仓库根目录的 `submission.tar.gz`，不包含构建缓存、临时目录或 `grader/`。
 
-评测环境通过输入文件父目录名指定作业编号。你可以根据该信息决定实现方式。
+## 整理并上传到自己的 GitHub
 
-Tai-e 课程分析通过 `--output <file>` 指定结果文件，默认为 `result.txt`。Lab2 还需要额外通过 `--input-classes <类名>` 指定入口类。批量测试、结果判定和计分等详细信息见 [评测说明](grader-README.md)。
+当前仓库的 `origin` 指向课程模板。上传前可由你执行以下操作；工具不会自动创建远程仓库、提交或推送：
 
-## 结果与计分
+```bash
+# 将课程模板保留为 upstream
+git remote rename origin upstream
 
-每个测试点满分 2 分。正常运行且全部查询正确得 2 分；正常运行但任一查询漏报、结果错误或格式错误得 1 分；运行失败或超时得 0 分。不同测试点的分数累加。
+# 先在自己的 GitHub 账号下创建空仓库，再设置新的 origin
+git remote add origin <你的-GitHub-仓库地址>
 
-| 查询 | 正确条件 |
-| --- | --- |
-| 符号分析 | 输出的抽象值位于下界和上界之间 |
-| 指针分析 | 输出集合包含所有必选编号，且不含上界之外的编号 |
-| 符号执行 | 可达目标给出合法输入，完整执行访问目标并正常返回；不可达目标输出 `unreachable` |
+git add .
+git commit -m "Implement Java program analysis toolkit"
+git push -u origin main
+```
+
+本地 AI 交接记录、临时测试、构建产物和结果日志已通过 `.gitignore` 排除。若希望以开源许可证授权他人复用，请在上传前选择并添加适合你的 `LICENSE`；Tai-e 的第三方许可证文本位于 `handout/Tai-e/COPYING` 和 `handout/Tai-e/COPYING.LESSER`。

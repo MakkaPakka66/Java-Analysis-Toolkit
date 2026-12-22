@@ -178,3 +178,5 @@
   id: pku-se
   options:
     task: b1
+    entry: ""
+    target: ""

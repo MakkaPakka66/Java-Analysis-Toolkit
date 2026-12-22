@@ -32,11 +32,14 @@ def package(handout, output):
     if not output.name.endswith('.tar.gz'):
         raise ValueError('Use a .tar.gz archive name')
     root = handout.parent
-    for path in (root/'Dockerfile', handout/'run_build.sh', handout/'run_test.sh'):
+    for path in (root/'Dockerfile', root/'REPORT.md',
+                 handout/'run_build.sh', handout/'run_test.sh'):
         if not path.is_file(): raise ValueError('Missing required file: '+str(path))
-    sources = [root/'Dockerfile']
+    sources = [root/'Dockerfile', root/'REPORT.md']
     if (root/'.dockerignore').is_file(): sources.append(root/'.dockerignore')
     sources.extend(files(handout))
+    if (root/'examples').is_dir():
+        sources.extend(files(root/'examples'))
     if output in sources: raise ValueError('Output would overwrite a project file')
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(dir=output.parent, prefix=output.name+'.',
